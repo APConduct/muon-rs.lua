@@ -1,0 +1,2 @@
+[workspace]
+members = ["crates/muon", "crates/lexer", "crates/value"]
