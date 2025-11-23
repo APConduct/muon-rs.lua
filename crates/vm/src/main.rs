@@ -250,16 +250,22 @@ pub mod gc {
         pub code: Vec<super::Instruction>,
         pub constants: Vec<super::Value>,
         num_params: u8,
-        num_registers: u8,
+        pub num_registers: u8,
     }
     impl Function {
         pub fn new(code: Vec<super::Instruction>, constants: Vec<super::Value>) -> Box<Self> {
+            let num_registers = code
+                .iter()
+                .filter_map(|instr| instr.max_register())
+                .max()
+                .map(|m| m + 1)
+                .unwrap_or(0) as u8;
             Box::new(Function {
                 header: Header::new(),
                 code,
                 constants,
                 num_params: 0,
-                num_registers: 0,
+                num_registers,
             })
         }
     }
@@ -303,6 +309,19 @@ impl Instruction {
     pub fn bx(&self) -> u32 {
         (self.0 >> 14) & 0x3FFFF
     }
+
+    pub fn max_register(&self) -> Option<usize> {
+        match self.opcode() {
+            OpCode::Move => Some(self.a().max(self.b() as u8) as usize),
+            OpCode::LoadK => Some(self.a() as usize),
+            OpCode::LoadNil => Some(self.a().max(self.b() as u8) as usize),
+            OpCode::Add | OpCode::Sub | OpCode::Mul | OpCode::Div => {
+                Some(self.a().max(self.b() as u8).max(self.c() as u8) as usize)
+            }
+            OpCode::Return | OpCode::Jmp => None,
+            _ => None,
+        }
+    }
 }
 
 // ============================================================================
@@ -333,11 +352,12 @@ impl State {
     }
 
     pub fn execute(&mut self, func: *mut gc::Function) -> Result<Value, String> {
-        let frame = CallFrame {
-            func,
-            ip: 0,
-            base: 0,
-        };
+        let func_ref = unsafe { &*func };
+        let base = 0;
+        self.registers
+            .resize(base + func_ref.num_registers as usize, Value::nil());
+
+        let frame = CallFrame { func, ip: 0, base };
 
         self.call_stack.push(frame);
 
@@ -356,10 +376,6 @@ impl State {
 
             let func = unsafe { &*frame_func };
 
-            if frame_ip >= func.code.len() {
-                return Ok(self.registers[frame_base]);
-            }
-
             let intr = func.code[frame_ip].clone();
 
             // Create a local variable to avoid borrowing self.call_stack mutably multiple times
@@ -373,7 +389,9 @@ impl State {
 
             // Pass the updated frame to execute_instruction
             let updated_frame = self.call_stack[last_frame_index].clone();
-            self.execute_instruction(intr, &mut updated_frame.clone(), func)?;
+            if let Some(value) = self.execute_instruction(intr, &mut updated_frame.clone(), func)? {
+                return Ok(value);
+            }
         }
     }
     fn execute_instruction(
@@ -381,7 +399,7 @@ impl State {
         instr: Instruction,
         frame: &mut CallFrame,
         func: &gc::Function,
-    ) -> Result<(), String> {
+    ) -> Result<Option<Value>, String> {
         let a = frame.base + instr.a() as usize;
 
         match instr.opcode() {
@@ -428,8 +446,9 @@ impl State {
                 self.registers[a] = Value::number(vb / vc);
             }
             OpCode::Return => {
+                let value = self.registers[frame.base];
                 self.call_stack.pop();
-                return Ok(());
+                return Ok(Some(value));
             }
             OpCode::Jmp => {
                 let offset = instr.bx() as i32 - 0x20000;
@@ -438,7 +457,7 @@ impl State {
             _ => return Err(format!("Unimplemented opcode: {:?}", instr.opcode())),
         }
 
-        Ok(())
+        Ok(None)
     }
 }
 
@@ -513,29 +532,29 @@ mod tests {
     }
 }
 
-// fn main() {
-//     println!("Lua Runtime Foundation");
-//     println!("======================");
-//     println!("Value size: {} bytes", std::mem::size_of::<Value>());
-//     println!(
-//         "Instruction size: {} bytes",
-//         std::mem::size_of::<Instruction>()
-//     );
+fn main() {
+    println!("Lua Runtime Foundation");
+    println!("======================");
+    println!("Value size: {} bytes", std::mem::size_of::<Value>());
+    println!(
+        "Instruction size: {} bytes",
+        std::mem::size_of::<Instruction>()
+    );
 
-//     // Simple demo
-//     let mut runtime = LuaRuntime::new();
+    // Simple demo
+    let mut runtime = LuaRuntime::new();
 
-//     let code = vec![
-//         Instruction::new_abx(OpCode::LoadK, 0, 0),
-//         Instruction::new_abx(OpCode::LoadK, 1, 1),
-//         Instruction::new_abc(OpCode::Mul, 0, 0, 1),
-//         Instruction::new_abc(OpCode::Return, 0, 0, 0),
-//     ];
+    let code = vec![
+        Instruction::new_abx(OpCode::LoadK, 0, 0),
+        Instruction::new_abx(OpCode::LoadK, 1, 1),
+        Instruction::new_abc(OpCode::Mul, 0, 0, 1),
+        Instruction::new_abc(OpCode::Return, 0, 0, 0),
+    ];
 
-//     let constants = vec![Value::number(6.0), Value::number(7.0)];
+    let constants = vec![Value::number(6.0), Value::number(7.0)];
 
-//     match runtime.execute_bytecode(code, constants) {
-//         Ok(result) => println!("Result: {:?}", result),
-//         Err(e) => println!("Error: {}", e),
-//     }
-// }
+    match runtime.execute_bytecode(code, constants) {
+        Ok(result) => println!("Result: {:?}", result),
+        Err(e) => println!("Error: {}", e),
+    }
+}
