@@ -1,2 +1,3 @@
 [workspace]
-members = ["crates/muon", "crates/lexer", "crates/value", "crates/ast", "crates/parser"]
+members = ["crates/muon", "crates/lexer", "crates/vm", "crates/ast", "crates/parser", ]
+resolver = "3"

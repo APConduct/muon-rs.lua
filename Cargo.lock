@@ -23,5 +23,5 @@ dependencies = [
 ]
 
 [[package]]
-name = "muon-value"
+name = "muon-vm"
 version = "0.1.0"
