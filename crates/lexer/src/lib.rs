@@ -1,5 +1,6 @@
 use std::fmt;
 
+/// Token represents a token in the lua language.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Token {
     // Literals
@@ -80,6 +81,7 @@ impl fmt::Display for Token {
     }
 }
 
+/// Lexer for the Lua language.
 pub struct Lexer {
     source: Vec<char>,
     pos: usize,
@@ -88,6 +90,16 @@ pub struct Lexer {
 }
 
 impl Lexer {
+    /// Creates a new instance of the `Lexer`.
+    ///
+    /// # Arguments
+    ///
+    /// * `input` - A string slice containing the source code to be tokenized.
+    ///
+    /// # Returns
+    ///
+    /// A `Lexer` instance initialized with the given input, starting at the
+    /// beginning of the source code (position 0), on line 1 and column 1.
     pub fn new(input: &str) -> Self {
         Lexer {
             source: input.chars().collect(),
@@ -97,14 +109,27 @@ impl Lexer {
         }
     }
 
+    /// Returns the current character at the lexer's position.
+    ///
+    /// # Returns
+    ///
+    /// An `Option<char>` containing the current character at the lexer's position,
+    /// or `None` if the lexer has reached the end of the input.
     pub fn current(&self) -> Option<char> {
         self.source.get(self.pos).copied()
     }
 
+    /// Returns the character at the lexer's position plus `n`.
     pub fn peek(&self, n: usize) -> Option<char> {
         self.source.get(self.pos + n).copied()
     }
 
+    /// Advances the lexer's position by one character and returns it.
+    ///
+    /// # Returns
+    ///
+    /// An `Option<char>` containing the character at the lexer's position before
+    /// advancing, or `None` if the lexer has reached the end of the input.
     pub fn advance(&mut self) -> Option<char> {
         let ch = self.current()?;
         self.pos += 1;
@@ -117,6 +142,7 @@ impl Lexer {
         Some(ch)
     }
 
+    /// Skips whitespace and comments.
     pub fn skip_whitespace_and_comments(&mut self) {
         while let Some(ch) = self.current() {
             match ch {
@@ -131,6 +157,7 @@ impl Lexer {
         }
     }
 
+    /// Skips a comment.
     fn skip_comment(&mut self) {
         self.advance();
         self.advance();
@@ -157,6 +184,16 @@ impl Lexer {
         }
     }
 
+    /// Lexes a number.
+    ///
+    /// Returns a `Token` representing the number.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let mut lexer = Lexer::new("123");
+    /// assert_eq!(lexer.lex_number().unwrap(), Token::Number(123));
+    /// ```
     pub fn lex_number(&mut self) -> Result<Token, String> {
         let mut num_str = String::new();
 
@@ -227,6 +264,16 @@ impl Lexer {
         Ok(Token::Number(value))
     }
 
+    /// Lexes an identifier or keyword.
+    ///
+    /// Returns a `Token` representing the identifier or keyword.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let mut lexer = Lexer::new("hello");
+    /// assert_eq!(lexer.lex_identifier_or_keyword(), Token::Identifier("hello".to_string()));
+    /// ```
     fn lex_identifier_or_keyword(&mut self) -> Token {
         let mut ident = String::new();
 
@@ -265,6 +312,16 @@ impl Lexer {
         }
     }
 
+    /// Lexes a string literal.
+    ///
+    /// Returns a `Token` representing the string literal.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let mut lexer = Lexer::new("\"hello\"");
+    /// assert_eq!(lexer.lex_string('"'), Ok(Token::String("hello".to_string())));
+    /// ```
     fn lex_string(&mut self, quote: char) -> Result<Token, String> {
         self.advance();
         let mut string = String::new();
@@ -318,6 +375,7 @@ impl Lexer {
         Ok(Token::String(string))
     }
 
+    /// Lex a token from the input stream.
     pub fn next_token(&mut self) -> Result<Token, String> {
         self.skip_whitespace_and_comments();
 
