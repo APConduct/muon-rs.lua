@@ -114,27 +114,21 @@ impl Value {
         }
     }
 
-    // pub fn as_string(&self) -> Option<&str> {
-    //     if self.is_string() {
-    //         unsafe {
-    //             let ptr = self.0 as *mut GcString;
-    //             Some(&(*ptr).value)
-    //         }
-    //     } else {
-    //         None
-    //     }
-    // }
+    pub fn as_string(&self) -> Option<*mut gc::String> {
+        if self.is_string() {
+            Some((self.0 & Self::PAYLOAD_MASK) as *mut gc::String)
+        } else {
+            None
+        }
+    }
 
-    // pub fn as_table(&self) -> Option<&Table> {
-    //     if self.is_table() {
-    //         unsafe {
-    //             let ptr = self.0 as *mut Table;
-    //             Some(&(*ptr))
-    //         }
-    //     } else {
-    //         None
-    //     }
-    // }
+    pub fn as_table(&self) -> Option<*mut gc::Table> {
+        if self.is_table() {
+            Some((self.0 & Self::PAYLOAD_MASK) as *mut gc::Table)
+        } else {
+            None
+        }
+    }
 }
 
 impl fmt::Debug for Value {
@@ -159,8 +153,6 @@ impl fmt::Debug for Value {
 
 pub mod gc {
     use std::collections::HashMap;
-
-    use crate::{Value, gc};
 
     #[derive(Debug, Clone, PartialEq, Eq, Hash)]
     pub enum Color {
